@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 from cryptography.hazmat.primitives import hashes, hmac
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
@@ -78,7 +78,7 @@ class RSA_PSS_SHA512(HTTPSignatureAlgorithm, PEMKeyLoader):
         self.hash_algorithm: hashes.HashAlgorithm = hashes.SHA512()
 
     def sign(self, message: bytes) -> bytes:
-        return self.private_key.sign(data=message, padding=self.padding, algorithm=self.hash_algorithm)
+        return cast(bytes, self.private_key.sign(data=message, padding=self.padding, algorithm=self.hash_algorithm))
 
     def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message, padding=self.padding, algorithm=self.hash_algorithm)
@@ -234,7 +234,7 @@ class ED25519(HTTPSignatureAlgorithm, PEMKeyLoader):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
     def sign(self, message: bytes) -> bytes:
-        return self.private_key.sign(message)
+        return cast(bytes, self.private_key.sign(message))
 
     def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)
@@ -261,7 +261,7 @@ class ML_DSA_44(HTTPSignatureAlgorithm, PEMKeyLoader):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
     def sign(self, message: bytes) -> bytes:
-        return self.private_key.sign(message)
+        return cast(bytes, self.private_key.sign(message))
 
     def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)
@@ -288,7 +288,7 @@ class ML_DSA_65(HTTPSignatureAlgorithm, PEMKeyLoader):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
     def sign(self, message: bytes) -> bytes:
-        return self.private_key.sign(message)
+        return cast(bytes, self.private_key.sign(message))
 
     def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)
@@ -315,7 +315,7 @@ class ML_DSA_87(HTTPSignatureAlgorithm, PEMKeyLoader):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
     def sign(self, message: bytes) -> bytes:
-        return self.private_key.sign(message)
+        return cast(bytes, self.private_key.sign(message))
 
     def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)

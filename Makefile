@@ -2,7 +2,7 @@ SHELL=/bin/bash
 
 lint:
 	ruff check http_message_signatures
-	mypy --check-untyped-defs --disallow-untyped-defs http_message_signatures
+	mypy --strict http_message_signatures
 
 test: lint
 	python -m unittest discover -s test -p 'test*.py' -v

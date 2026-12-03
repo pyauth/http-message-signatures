@@ -60,7 +60,7 @@ def normalize_header_value(value: str) -> str:
     return re.sub(r"(?:(?<![ \t])[ \t]+)?\r\n[ \t]+", " ", value).strip(" \t")
 
 
-class CaseInsensitiveDict(MutableMapping):
+class CaseInsensitiveDict(MutableMapping[str, Any]):
     """
     A copy of requests.structures.CaseInsensitiveDict.
     """

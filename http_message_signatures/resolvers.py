@@ -1,7 +1,7 @@
 import urllib.parse
 from collections.abc import Callable, Mapping
 from functools import cached_property
-from typing import Any, ClassVar, TypeAlias
+from typing import Any, ClassVar, TypeAlias, cast
 
 import http_sf
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, rsa
@@ -132,7 +132,7 @@ class HTTPSignatureComponentResolver:
             return self.derived_component_resolvers[component_id](self, **params)
         if component_id not in self.headers:
             raise HTTPMessageSignaturesException(f'Covered header field "{component_id}" not found in the message')
-        field_value = self.headers[component_id]
+        field_value: str = self.headers[component_id]
         unknown = set(params) - self.field_component_parameters
         if unknown:
             raise HTTPMessageSignaturesException(
@@ -181,7 +181,7 @@ class HTTPSignatureComponentResolver:
             )
         return field_value
 
-    def get_dictionary_member(self, component_id: str, field_value: str, params: dict) -> str:
+    def get_dictionary_member(self, component_id: str, field_value: str, params: dict[str, Any]) -> str:
         # RFC 9421 section 2.1.2: the value is the serialization of the named
         # member of the Dictionary Structured Field, parameters included.
         key = params["key"]
@@ -211,8 +211,8 @@ class HTTPSignatureComponentResolver:
 
     def get_method(self) -> str:
         if self.message_type == "response":
-            return self.message.request.method
-        return self.message.method
+            return cast(str, self.message.request.method)
+        return cast(str, self.message.method)
 
     def get_target_uri(self) -> str:
         # An empty OPTIONS target URL path identifies the server as a whole;
@@ -234,7 +234,7 @@ class HTTPSignatureComponentResolver:
         # Clients can expose the HTTP/1.1 request target, including proxy and
         # asterisk forms, which cannot be inferred from an absolute URL alone.
         if hasattr(self.message, "request_target"):
-            return self.message.request_target
+            return cast(str, self.message.request_target)
         if self.message.method == "CONNECT":
             return self.url_parts.authority
         return self.get_path() + self.url_parts.query_suffix

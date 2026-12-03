@@ -113,7 +113,7 @@ class HTTPSignatureHandler:
             if not isinstance(component_value, str):
                 raise HTTPMessageSignaturesException(f'Component value for "{component_key}" must be a string')
             if str(component_id.value).lower() != str(component_id.value):
-                msg = f'Component ID "{component_id.value}" is not all lowercase'  # type: ignore
+                msg = f'Component ID "{component_id.value}" is not all lowercase'
                 raise HTTPMessageSignaturesException(msg)
             if "\n" in component_key:
                 raise HTTPMessageSignaturesException(f'Component ID "{component_key}" contains newline character')
@@ -614,7 +614,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         # verify() calls: callers may mutate or reuse a message between calls.
         @cache
         def component_resolver_factory() -> HTTPSignatureComponentResolver:
-            return self.component_resolver_class(message)
+            return cast(HTTPSignatureComponentResolver, self.component_resolver_class(message))
 
         verify_results = []
         for label, sig_input, signature in self._get_sig_inputs_and_signatures(
