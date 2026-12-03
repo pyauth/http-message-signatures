@@ -199,7 +199,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
 
     def sign(
         self,
-        message,
+        message: Any,
         *,
         key_id: str,
         created: datetime.datetime | None = None,
@@ -212,7 +212,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
         append_if_signature_exists: bool = False,
         body: bytes | None = None,
         use_existing_digest: bool = False,
-    ):
+    ) -> None:
         """Sign a message in place; return ``None``.
 
         :param message: Request or response implementing the message interface
@@ -274,7 +274,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
 
     def prepare(
         self,
-        message,
+        message: Any,
         *,
         key_id: str,
         created: datetime.datetime | None = None,
@@ -338,7 +338,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
 
     def apply(
         self,
-        message,
+        message: Any,
         prepared: PreparedSignature,
         signature: bytes,
         *,
@@ -543,7 +543,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
 
     def verify(
         self,
-        message,
+        message: Any,
         *,
         max_age: datetime.timedelta | None = datetime.timedelta(days=1),
         expect_tag: str | None = None,
@@ -624,7 +624,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
             return self.verify_body(message, verify_results, body)
         return verify_results
 
-    def verify_body(self, message, results: Sequence[VerifyResult], body: bytes) -> list[VerifyResult]:
+    def verify_body(self, message: Any, results: Sequence[VerifyResult], body: bytes) -> list[VerifyResult]:
         """This method validates body digests after ``verify()`` has authenticated headers."""
         self.content_digest_class._check_body(body)
         needs_digest = bool(body) or "content-digest" in get_header_fields(message.headers)

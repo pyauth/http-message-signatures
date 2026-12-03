@@ -32,14 +32,14 @@ class HTTPSignatureAlgorithm:
 
     algorithm_id: str
 
-    def __init__(self, public_key=None, private_key=None):
+    def __init__(self, public_key: object = None, private_key: object = None) -> None:
         raise NotImplementedError("This method must be implemented by a subclass.")
 
-    def sign(self, message: bytes):
+    def sign(self, message: bytes) -> bytes:
         """Return signature bytes for the supplied message bytes."""
         raise NotImplementedError("This method must be implemented by a subclass.")
 
-    def verify(self, signature: bytes, message: bytes):
+    def verify(self, signature: bytes, message: bytes) -> None:
         """Return None for a valid signature or raise if verification fails."""
         raise NotImplementedError("This method must be implemented by a subclass.")
 
@@ -221,17 +221,22 @@ class ML_DSA_44(HTTPSignatureAlgorithm, PEMKeyLoader):
 
     algorithm_id = "ml-dsa-44"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
+    def __init__(
+        self,
+        public_key: MLDSA44PublicKey | bytes | None = None,
+        private_key: MLDSA44PrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, MLDSA44PublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")
         if self.private_key and not isinstance(self.private_key, MLDSA44PrivateKey):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
-    def sign(self, message: bytes):
+    def sign(self, message: bytes) -> bytes:
         return self.private_key.sign(message)
 
-    def verify(self, signature: bytes, message: bytes):
+    def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)
 
 
@@ -243,17 +248,22 @@ class ML_DSA_65(HTTPSignatureAlgorithm, PEMKeyLoader):
 
     algorithm_id = "ml-dsa-65"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
+    def __init__(
+        self,
+        public_key: MLDSA65PublicKey | bytes | None = None,
+        private_key: MLDSA65PrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, MLDSA65PublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")
         if self.private_key and not isinstance(self.private_key, MLDSA65PrivateKey):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
-    def sign(self, message: bytes):
+    def sign(self, message: bytes) -> bytes:
         return self.private_key.sign(message)
 
-    def verify(self, signature: bytes, message: bytes):
+    def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)
 
 
@@ -265,15 +275,20 @@ class ML_DSA_87(HTTPSignatureAlgorithm, PEMKeyLoader):
 
     algorithm_id = "ml-dsa-87"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
+    def __init__(
+        self,
+        public_key: MLDSA87PublicKey | bytes | None = None,
+        private_key: MLDSA87PrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, MLDSA87PublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")
         if self.private_key and not isinstance(self.private_key, MLDSA87PrivateKey):
             raise HTTPMessageSignaturesException("Unexpected private key type")
 
-    def sign(self, message: bytes):
+    def sign(self, message: bytes) -> bytes:
         return self.private_key.sign(message)
 
-    def verify(self, signature: bytes, message: bytes):
+    def verify(self, signature: bytes, message: bytes) -> None:
         self.public_key.verify(signature=signature, data=message)

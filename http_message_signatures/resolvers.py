@@ -4,15 +4,31 @@ from functools import cached_property
 from typing import ClassVar, TypeAlias
 
 import http_sf
-from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, rsa
 from http_sf.compat import Dictionary, Item, List
 
 from ._url import parse_url
 from .exceptions import HTTPMessageSignaturesException
 from .structures import CaseInsensitiveDict, get_header_field_lines
 
-SigningKey: TypeAlias = bytes | rsa.RSAPrivateKey | ec.EllipticCurvePrivateKey | ed25519.Ed25519PrivateKey
-VerificationKey: TypeAlias = bytes | rsa.RSAPublicKey | ec.EllipticCurvePublicKey | ed25519.Ed25519PublicKey
+SigningKey: TypeAlias = (
+    bytes
+    | rsa.RSAPrivateKey
+    | ec.EllipticCurvePrivateKey
+    | ed25519.Ed25519PrivateKey
+    | mldsa.MLDSA44PrivateKey
+    | mldsa.MLDSA65PrivateKey
+    | mldsa.MLDSA87PrivateKey
+)
+VerificationKey: TypeAlias = (
+    bytes
+    | rsa.RSAPublicKey
+    | ec.EllipticCurvePublicKey
+    | ed25519.Ed25519PublicKey
+    | mldsa.MLDSA44PublicKey
+    | mldsa.MLDSA65PublicKey
+    | mldsa.MLDSA87PublicKey
+)
 
 
 class HTTPSignatureComponentResolver:

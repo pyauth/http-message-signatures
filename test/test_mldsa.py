@@ -25,6 +25,7 @@ from http_message_signatures import (
     HTTPMessageVerifier,
     HTTPSignatureKeyResolver,
     InvalidSignature,
+    MappingKeyResolver,
 )
 from http_message_signatures.algorithms import ML_DSA_44, ML_DSA_65, ML_DSA_87
 
@@ -42,17 +43,6 @@ PUBLIC_KEY_CLASSES = {
 
 TEST_DIR = Path(__file__).parent
 TEST_VECTORS_PATH = TEST_DIR / "test-vectors-mldsa.json"
-
-
-class VectorKeyResolver(HTTPSignatureKeyResolver):
-    def __init__(self, private_key):
-        self.private_key = private_key
-
-    def resolve_public_key(self, key_id: str):
-        return self.private_key.public_key()
-
-    def resolve_private_key(self, key_id: str):
-        return self.private_key
 
 
 class TestMLDSAConformanceVectors(unittest.TestCase):
@@ -81,9 +71,9 @@ class TestMLDSAConformanceVectors(unittest.TestCase):
                 )
                 field_name, _, signature_input = vector["serialized_signature_input"].partition(": ")
                 self.assertEqual(field_name, "Signature-Input")
-                label, _, params = signature_input.partition("=")
                 sig_inputs = Dictionary()
                 sig_inputs.parse(signature_input.encode())
+                (label,) = sig_inputs
                 key_id = sig_inputs[label].params["keyid"]
                 created = sig_inputs[label].params["created"]
                 covered = dict(line.split(": ", 1) for line in expected_base.decode().split("\n"))
@@ -95,26 +85,26 @@ class TestMLDSAConformanceVectors(unittest.TestCase):
                 request = requests.Request(covered['"@method"'], covered['"@target-uri"']).prepare()
                 for name in field_names:
                     request.headers[name] = covered[f'"{name}"']
-                key_resolver = VectorKeyResolver(private_key)
-                signer = HTTPMessageSigner(signature_algorithm=algorithm, key_resolver=key_resolver)
-                prepared = signer.prepare(
+                signer = HTTPMessageSigner(
+                    signature_algorithm=algorithm,
+                    key_resolver=MappingKeyResolver(private_keys={key_id: private_key}, public_keys={}),
+                )
+                signer.sign(
                     request,
                     key_id=key_id,
                     created=datetime.fromtimestamp(created, timezone.utc),
                     label=label,
                     covered_component_ids=component_ids,
                 )
-                self.assertEqual(prepared.signature_base, expected_base)
-                self.assertEqual(prepared.signature_params, params)
-
-                # ML-DSA signing is hedged, so a fresh signature differs from the deterministic fixture.
-                signer.apply(
-                    request,
-                    prepared,
-                    algorithm(private_key=private_key).sign(prepared.signature_base),
-                )
                 self.assertEqual(request.headers["Signature-Input"], signature_input)
-                verifier = HTTPMessageVerifier(signature_algorithm=algorithm, key_resolver=key_resolver)
+                signatures = Dictionary()
+                signatures.parse(request.headers["Signature"].encode())
+                public_key = private_key.public_key()
+                public_key.verify(signatures[label].value, expected_base)
+                verifier = HTTPMessageVerifier(
+                    signature_algorithm=algorithm,
+                    key_resolver=MappingKeyResolver(public_keys={key_id: public_key}, private_keys={}),
+                )
                 self.assertEqual(len(verifier.verify(request, max_age=self.max_age)), 1)
 
                 request.headers["Signature"] = f"{label}=:{vector['deterministic_signature_base64']}:"

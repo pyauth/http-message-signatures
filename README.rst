@@ -43,6 +43,12 @@ Synopsis
     verifier = HTTPMessageVerifier(signature_algorithm=algorithms.HMAC_SHA256, key_resolver=MyHTTPSignatureKeyResolver())
     verifier.verify(request, body=request.body)
 
+For ML-DSA signatures, pass the same algorithm class to the signer and verifier. Choose
+``algorithms.ML_DSA_44``, ``algorithms.ML_DSA_65``, or ``algorithms.ML_DSA_87``. The key resolver can return
+matching ``cryptography`` key objects or PEM bytes (a seed-based PKCS#8 private key for signing and a
+SubjectPublicKeyInfo public key for verification). The wire identifiers and signature format follow
+`Post-Quantum Algorithms for HTTP Message Signatures <https://c2sp.org/httpsig-pq@v1.0.1>`_.
+
 Signing Content-Digest and checking it against the body protects the body against tampering.
 Supply content bytes before decoding as ``body=``. With this argument, ``sign()`` generates Content-Digest if absent
 and adds digest coverage to the signature, while ``verify()`` checks the signed digest against those bytes.
