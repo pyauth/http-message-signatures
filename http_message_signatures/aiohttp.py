@@ -67,7 +67,7 @@ class _SessionOptions(TypedDict, total=False):
 
 
 class _BodyWriter(AbstractStreamWriter):
-    def __init__(self, content: BytesIO, compressor: ZLibCompressor | None = None):
+    def __init__(self, content: BytesIO, compressor: ZLibCompressor | None = None) -> None:
         self.content = content
         self.compressor = compressor
 
@@ -93,7 +93,7 @@ class _BodyWriter(AbstractStreamWriter):
 
 
 class _CompressedPayload(BytesPayload):
-    def __init__(self, body: bytes, content_encoding: str, headers: CIMultiDict[str]):
+    def __init__(self, body: bytes, content_encoding: str, headers: CIMultiDict[str]) -> None:
         super().__init__(body, headers=headers)
         self.content_encoding = content_encoding
 
@@ -151,7 +151,7 @@ class _BufferedProtocol(BaseProtocol):
 
 
 class _DecodedStream(aiohttp.StreamReader):
-    def __init__(self, limit: int, max_size: int):
+    def __init__(self, limit: int, max_size: int) -> None:
         loop = asyncio.get_running_loop()
         super().__init__(_BufferedProtocol(loop), limit, loop=loop)
         self._max_size = max_size

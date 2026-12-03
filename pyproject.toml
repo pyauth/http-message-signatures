@@ -58,6 +58,10 @@ exclude = ["/AGENTS.md"]
 [tool.isort]
 profile = "black"
 
+[tool.mypy]
+check_untyped_defs = true
+disallow_untyped_defs = true
+
 [tool.ruff]
 line-length = 120
 

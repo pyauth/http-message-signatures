@@ -1,6 +1,6 @@
 """Buffered request signing and response verification for HTTPX2."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from enum import Enum
 from functools import cached_property
 from io import BytesIO
@@ -63,12 +63,12 @@ def adapt_message(message: httpx2.Request | httpx2.Response) -> _Request | _Resp
 
 
 class _SyncVerifiedStream(httpx2.SyncByteStream):
-    def __init__(self, stream: httpx2.SyncByteStream, verify: Callable[[bytes], list[VerifyResult]]):
+    def __init__(self, stream: httpx2.SyncByteStream, verify: Callable[[bytes], list[VerifyResult]]) -> None:
         self.stream = stream
         self.verify = verify
         self.results: list[VerifyResult] = []
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[bytes]:
         with BytesIO() as content:
             for chunk in self.stream:
                 content.write(chunk)
@@ -76,17 +76,17 @@ class _SyncVerifiedStream(httpx2.SyncByteStream):
         self.results = self.verify(body)
         yield body
 
-    def close(self):
+    def close(self) -> None:
         self.stream.close()
 
 
 class _AsyncVerifiedStream(httpx2.AsyncByteStream):
-    def __init__(self, stream: httpx2.AsyncByteStream, verify: Callable[[bytes], list[VerifyResult]]):
+    def __init__(self, stream: httpx2.AsyncByteStream, verify: Callable[[bytes], list[VerifyResult]]) -> None:
         self.stream = stream
         self.verify = verify
         self.results: list[VerifyResult] = []
 
-    async def __aiter__(self):
+    async def __aiter__(self) -> AsyncIterator[bytes]:
         with BytesIO() as content:
             async for chunk in self.stream:
                 content.write(chunk)
@@ -94,7 +94,7 @@ class _AsyncVerifiedStream(httpx2.AsyncByteStream):
         self.results = self.verify(body)
         yield body
 
-    async def aclose(self):
+    async def aclose(self) -> None:
         await self.stream.aclose()
 
 
@@ -230,7 +230,9 @@ class SignatureHooks(_SignatureAdapter):
         signer.sign(adapt_message(request), body=body, **options)
         request.extensions["http_message_signatures.signer"] = self._signing_marker
 
-    def _verify_headers(self, response: httpx2.Response, verifier: HTTPMessageVerifier):
+    def _verify_headers(
+        self, response: httpx2.Response, verifier: HTTPMessageVerifier
+    ) -> tuple[_Response, list[VerifyResult]]:
         response.extensions.pop("http_message_signatures", None)
         self._check_origin(response.request, self._verify_origin)
         message = adapt_message(response)
