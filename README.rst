@@ -80,8 +80,9 @@ They also raise an error if you supply ``use_existing_digest=True`` with neither
 Post-Quantum Cryptography Support
 ---------------------------------
 
-Recent security guidance recommends transitioning digital signature infrastructure to post-quantum cryptography
-algorithms. In http-message-signatures, you can follow this guidance by requiring the use of the ML-DSA algorithm
+`Recent security guidance <https://csrc.nist.gov/pubs/ir/8547/final>`_ recommends transitioning digital signature
+infrastructure to post-quantum cryptography algorithms. In http-message-signatures, you can follow this guidance
+by requiring the use of the ML-DSA algorithm
 (https://en.wikipedia.org/wiki/ML-DSA), for example:
 
 .. code-block:: python
