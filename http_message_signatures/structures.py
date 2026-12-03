@@ -1,8 +1,8 @@
 import re
 from collections import OrderedDict
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Iterator, Mapping, MutableMapping
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from .algorithms import HTTPSignatureAlgorithm
 
@@ -65,34 +65,34 @@ class CaseInsensitiveDict(MutableMapping):
     A copy of requests.structures.CaseInsensitiveDict.
     """
 
-    def __init__(self, data=None, **kwargs):
+    def __init__(self, data=None, **kwargs):  # type: ignore[no-untyped-def]
         self._store = OrderedDict()
         if data is None:
             data = {}
         self.update(data, **kwargs)
 
-    def __setitem__(self, key, value):
+    def __setitem__(self, key: str, value: object) -> None:
         # Use the lowercased key for lookups, but store the actual
         # key alongside the value.
         self._store[key.lower()] = (key, value)
 
-    def __getitem__(self, key):
+    def __getitem__(self, key: str) -> Any:
         return self._store[key.lower()][1]
 
-    def __delitem__(self, key):
+    def __delitem__(self, key: str) -> None:
         del self._store[key.lower()]
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[str]:
         return (casedkey for casedkey, mappedvalue in self._store.values())
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self._store)
 
-    def lower_items(self):
+    def lower_items(self) -> Iterator[tuple[str, object]]:
         """Like iteritems(), but with all lowercase keys."""
         return ((lowerkey, keyval[1]) for (lowerkey, keyval) in self._store.items())
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if isinstance(other, Mapping):
             other = CaseInsensitiveDict(other)
         else:
@@ -101,14 +101,14 @@ class CaseInsensitiveDict(MutableMapping):
         return dict(self.lower_items()) == dict(other.lower_items())
 
     # Copy is required
-    def copy(self):
+    def copy(self) -> "CaseInsensitiveDict":
         return CaseInsensitiveDict(self._store.values())
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return str(dict(self.items()))
 
 
-def get_header_field_lines(headers):
+def get_header_field_lines(headers: Any) -> CaseInsensitiveDict:
     """Group normalized field lines without losing their boundaries or wire order."""
     fields = CaseInsensitiveDict()
     for name, value in headers.items():
@@ -120,6 +120,6 @@ def get_header_field_lines(headers):
     return fields
 
 
-def get_header_fields(headers):
+def get_header_fields(headers: Any) -> CaseInsensitiveDict:
     """Combine all field lines exposed by items(), preserving their wire order."""
     return CaseInsensitiveDict((name, ", ".join(values)) for name, values in get_header_field_lines(headers).items())

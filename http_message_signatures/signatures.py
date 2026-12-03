@@ -1,7 +1,7 @@
 import collections
 import datetime
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import cache
 from typing import Any, ClassVar, cast
 from warnings import warn
@@ -59,7 +59,7 @@ class HTTPSignatureHandler:
 
     @staticmethod
     def _parse_signature_dictionary(value: str) -> Dictionary:
-        def reject_duplicate(key: str, context: str):
+        def reject_duplicate(key: str, context: str) -> None:
             if context == "dictionary":
                 raise HTTPMessageSignaturesException(f'Duplicate signature label "{key}"')
 
@@ -83,7 +83,7 @@ class HTTPSignatureHandler:
             result[label] = node
         return result
 
-    def _build_signature_base(
+    def _build_signature_base(  # type: ignore[no-untyped-def]
         self, message, *, covered_component_ids: list[Any], signature_params: dict[str, Any], component_resolver=None
     ) -> tuple:
         self._validate_signature_param_types(signature_params)
@@ -148,7 +148,7 @@ class HTTPSignatureHandler:
         return sig_base, sig_params_node, sig_elements
 
     @staticmethod
-    def _validate_signature_param_types(params):
+    def _validate_signature_param_types(params: Mapping[str, object]) -> None:
         for name, value in params.items():
             if name in {"created", "expires"} and type(value) is not int:
                 raise HTTPMessageSignaturesException(f'Parameter "{name}" must be a Structured Field Integer')
@@ -182,10 +182,10 @@ class HTTPMessageSigner(HTTPSignatureHandler):
             component_resolver_class=component_resolver_class,
         )
 
-    def _parse_covered_component_ids(self, covered_component_ids):
+    def _parse_covered_component_ids(self, covered_component_ids: Sequence[str]) -> list[Item]:
         return _parse_component_ids(covered_component_ids)
 
-    def _armor_set_cookie(self, message, covered_component_nodes):
+    def _armor_set_cookie(self, message: Any, covered_component_nodes: Sequence[Item]) -> None:
         field_lines = {}
         for component in covered_component_nodes:
             if component.value != "set-cookie" or "bs" in component.params:
@@ -435,7 +435,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
     #: Permit label selection without a signed tag, with a warning.
     allow_label_only_selection: bool = False
 
-    def _parse_dict_header(self, header_name, headers):
+    def _parse_dict_header(self, header_name: str, headers: Mapping[str, str]) -> Dictionary:
         if header_name not in headers:
             raise InvalidSignature(f'Expected "{header_name}" header field to be present')
         try:
@@ -444,7 +444,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
             raise InvalidSignature(f'Malformed structured header field "{header_name}"') from e
         return dict_header_node
 
-    def _parse_integer_timestamp(self, ts, field_name):
+    def _parse_integer_timestamp(self, ts: object, field_name: str) -> datetime.datetime:
         if type(ts) is not int:
             raise InvalidSignature(f'Parameter "{field_name}" must be a Structured Field Integer')
         try:
@@ -453,7 +453,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
             raise InvalidSignature(f'Malformed "{field_name}" parameter: {e}') from e
         return dt
 
-    def validate_created_and_expires(self, sig_input, max_age=None):
+    def validate_created_and_expires(self, sig_input: InnerList, max_age: datetime.timedelta | None = None) -> None:
         now = datetime.datetime.now(datetime.timezone.utc)
         min_time = now - self.max_clock_skew
         max_time = now + self.max_clock_skew
@@ -474,6 +474,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
             raise InvalidSignature(f"Signature age exceeds maximum allowable age {max_age}")
 
     def _get_sig_inputs_and_signatures(self, message, *, expect_tag=None, expect_label=None):
+        # type: (Any, str | None, str | None) -> collections.abc.Iterator[tuple[str, InnerList, Item]]
         headers = get_header_fields(message.headers)
         sig_inputs = self._parse_dict_header("Signature-Input", headers)
         signatures = self._parse_dict_header("Signature", headers)
@@ -505,7 +506,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         if n_sigs == 0:
             raise InvalidSignature("No signatures found matching the expected tag or label")
 
-    def _verify_one(self, *, label, sig_input, signature, message, max_age, component_resolver_factory=None):
+    def _verify_one(self, *, label, sig_input, signature, message, max_age, component_resolver_factory=None):  # type: ignore[no-untyped-def]
         self.validate_created_and_expires(sig_input, max_age=max_age)
         if "alg" in sig_input.params and sig_input.params["alg"] != self.signature_algorithm.algorithm_id:
             raise InvalidSignature("Unexpected algorithm specified in the signature")
@@ -597,7 +598,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         # Share parsed message data across selected signatures, but never across
         # verify() calls: callers may mutate or reuse a message between calls.
         @cache
-        def component_resolver_factory():
+        def component_resolver_factory() -> HTTPSignatureComponentResolver:
             return self.component_resolver_class(message)
 
         verify_results = []
