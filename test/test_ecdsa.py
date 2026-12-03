@@ -40,6 +40,20 @@ class TestECDSA(unittest.TestCase):
                     with self.assertRaisesRegex(HTTPMessageSignaturesException, "signature length"):
                         verifier.verify(malformed, message)
 
+    def test_reload_requires_matching_curve(self):
+        key = ec.generate_private_key(ec.SECP256R1())
+        algorithm = ECDSA_P256_SHA256(key.public_key(), key)
+        other_key = ec.generate_private_key(ec.SECP384R1())
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "curve type in private key"):
+            algorithm.load_pem_keys(private_key=other_key)
+        signature = algorithm.sign(b"message")
+        algorithm.verify(signature, b"message")
+
+        algorithm.load_pem_keys(public_key=key.public_key())
+        algorithm.verify(signature, b"message")
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "private key"):
+            algorithm.sign(b"message")
+
     def test_der_padding_and_invalid_integers(self):
         for algorithm, _, _, size in self.profiles:
             with self.subTest(algorithm=algorithm.algorithm_id):

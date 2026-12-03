@@ -174,6 +174,11 @@ def sign_and_verify_mldsa(message: object) -> None:
         operation.verify(signature, b"message")
 
 
+def reject_mismatched_mldsa_keys(key: mldsa.MLDSA65PrivateKey) -> None:
+    ML_DSA_44(private_key=key)  # type: ignore[arg-type]
+    ML_DSA_87(public_key=key.public_key())  # type: ignore[arg-type]
+
+
 def configure_httpx2(secret: bytes) -> SignatureHooks:
     keys = MappingKeyResolver(public_keys={"server": secret}, private_keys={"client": secret})
     assert_type(keys.resolve_private_key("client"), SigningKey)
