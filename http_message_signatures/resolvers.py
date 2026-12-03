@@ -1,7 +1,7 @@
 import urllib.parse
 from collections.abc import Callable, Mapping
 from functools import cached_property
-from typing import ClassVar, TypeAlias
+from typing import Any, ClassVar, TypeAlias
 
 import http_sf
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, rsa
@@ -79,7 +79,7 @@ class HTTPSignatureComponentResolver:
         "@status": lambda resolver: resolver.get_status(),
     }
 
-    def __init__(self, message):
+    def __init__(self, message: Any) -> None:
         self.message = message
         self.message_type = "request"
         if hasattr(message, "status_code"):
@@ -97,19 +97,19 @@ class HTTPSignatureComponentResolver:
         self._serialized_structured_fields: dict[tuple[str, str], str] = {}
 
     @cached_property
-    def _request_resolver(self):
+    def _request_resolver(self) -> "HTTPSignatureComponentResolver":
         return self.__class__(self.message.request)
 
     @cached_property
-    def _query_params(self):
+    def _query_params(self) -> dict[str, list[str]]:
         return urllib.parse.parse_qs(self.url_parts.query or "", keep_blank_values=True)
 
     @staticmethod
-    def _validate_method(method):
+    def _validate_method(method: object) -> None:
         if not isinstance(method, str) or method != method.upper():
             raise HTTPMessageSignaturesException("HTTP request method must be an uppercase string")
 
-    def resolve(self, component_node: Item):
+    def resolve(self, component_node: Item) -> str:
         """Return the string value of a parsed Structured Field component item."""
         component_id = str(component_node.value)
         params = dict(component_node.params)
@@ -181,7 +181,7 @@ class HTTPSignatureComponentResolver:
             )
         return field_value
 
-    def get_dictionary_member(self, component_id: str, field_value: str, params: dict):
+    def get_dictionary_member(self, component_id: str, field_value: str, params: dict) -> str:
         # RFC 9421 section 2.1.2: the value is the serialization of the named
         # member of the Dictionary Structured Field, parameters included.
         key = params["key"]
@@ -209,28 +209,28 @@ class HTTPSignatureComponentResolver:
             raise HTTPMessageSignaturesException(f'Covered field "{component_id}" has no member "{key}"')
         return str(dictionary[key])
 
-    def get_method(self):
+    def get_method(self) -> str:
         if self.message_type == "response":
             return self.message.request.method
         return self.message.method
 
-    def get_target_uri(self):
+    def get_target_uri(self) -> str:
         # An empty OPTIONS target URL path identifies the server as a whole;
         # RFC 9110 section 4.2.3 excludes it from normalization to '/'.
         parts = self.url_parts
         path = parts.path if self.message.method == "OPTIONS" else self.get_path()
         return f"{parts.scheme}://{parts.authority}{path}{parts.query_suffix}"
 
-    def get_authority(self):
+    def get_authority(self) -> str:
         host, port = self.url_parts.host.lower(), self.url_parts.port
         if port and port.lstrip("0") == {"http": "80", "https": "443"}.get(self.get_scheme()):
             port = None
         return f"{host}:{port}" if port else host
 
-    def get_scheme(self):
+    def get_scheme(self) -> str:
         return self.url_parts.scheme.lower()
 
-    def get_request_target(self):
+    def get_request_target(self) -> str:
         # Clients can expose the HTTP/1.1 request target, including proxy and
         # asterisk forms, which cannot be inferred from an absolute URL alone.
         if hasattr(self.message, "request_target"):
@@ -239,13 +239,13 @@ class HTTPSignatureComponentResolver:
             return self.url_parts.authority
         return self.get_path() + self.url_parts.query_suffix
 
-    def get_path(self):
+    def get_path(self) -> str:
         return self.url_parts.path or "/"
 
-    def get_query(self):
+    def get_query(self) -> str:
         return "?" + (self.url_parts.query or "")
 
-    def get_query_params(self, *, name: str):
+    def get_query_params(self, *, name: str) -> str:
         if not isinstance(name, str):
             raise HTTPMessageSignaturesException('The query parameter "name" must be a string')
         query = self._query_params
@@ -258,7 +258,7 @@ class HTTPSignatureComponentResolver:
         # percent-encode set, with spaces encoded as %20 rather than '+'.
         return urllib.parse.quote(query[name][0], safe="*").replace("~", "%7E")
 
-    def get_status(self):
+    def get_status(self) -> str:
         if self.message_type != "response":
             raise HTTPMessageSignaturesException('Unexpected "@status" component in a request signature')
         return str(self.message.status_code)
@@ -274,11 +274,11 @@ class HTTPSignatureKeyResolver:
     and verification key types, respectively.
     """
 
-    def resolve_public_key(self, key_id: str):
+    def resolve_public_key(self, key_id: str) -> VerificationKey | None:
         """Return the verification key for ``key_id``; ``None`` means unavailable."""
         raise NotImplementedError("This method must be implemented by a subclass.")
 
-    def resolve_private_key(self, key_id: str):
+    def resolve_private_key(self, key_id: str) -> SigningKey:
         """Return the signing key for ``key_id`` or raise if it is unavailable."""
         raise NotImplementedError("This method must be implemented by a subclass.")
 
