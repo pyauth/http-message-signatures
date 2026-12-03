@@ -77,6 +77,39 @@ They also raise an error if you supply ``use_existing_digest=True`` with neither
  * parameters: A mapping of signature parameters to their values, as covered by the signature
  * body: Content bytes that the verifier validated against a signed digest, before decoding; otherwise ``None``.
 
+Post-Quantum Cryptography Support
+---------------------------------
+
+`Recent security guidance <https://csrc.nist.gov/pubs/ir/8547/final>`_ recommends transitioning digital signature
+infrastructure to post-quantum cryptography algorithms. In http-message-signatures, you can follow this guidance
+by requiring the use of the `ML-DSA <https://en.wikipedia.org/wiki/ML-DSA>`_ algorithm, for example:
+
+.. code-block:: python
+
+    import requests
+    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
+    from http_message_signatures import HTTPMessageSigner, HTTPMessageVerifier, MappingKeyResolver
+    from http_message_signatures.algorithms import ML_DSA_65
+
+    key_id = "client-key"
+    private_key = MLDSA65PrivateKey.generate()
+    signer = HTTPMessageSigner(
+        signature_algorithm=ML_DSA_65,
+        key_resolver=MappingKeyResolver(private_keys={key_id: private_key}, public_keys={}),
+    )
+    request = requests.Request("GET", "https://example.com/items").prepare()
+    signer.sign(request, key_id=key_id)
+
+    verifier = HTTPMessageVerifier(
+        signature_algorithm=ML_DSA_65,
+        key_resolver=MappingKeyResolver(public_keys={key_id: private_key.public_key()}, private_keys={}),
+    )
+    [result] = verifier.verify(request)
+    assert result.algorithm is ML_DSA_65
+
+The HTTP signature algorithm identifiers and wire format are specified in
+`Post-Quantum Algorithms for HTTP Message Signatures <https://c2sp.org/httpsig-pq@v1.0.1>`_.
+
 Integrations
 ------------
 

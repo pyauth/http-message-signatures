@@ -3,6 +3,7 @@
 import aiohttp
 import httpx2
 from aiohttp import web
+from cryptography.hazmat.primitives.asymmetric import mldsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from typing_extensions import assert_type
 
@@ -34,6 +35,7 @@ from http_message_signatures.aiohttp import SigningOptions as AiohttpSigningOpti
 from http_message_signatures.aiohttp import VerificationOptions as AiohttpVerificationOptions
 from http_message_signatures.algorithms import (
     ECDSA_P256_SHA256,
+    ECDSA_P384_SHA384,
     ED25519,
     HMAC_SHA256,
     ML_DSA_44,
@@ -136,6 +138,7 @@ def apply_remote_signature(message: object, prepared: PreparedSignature, der_sig
 
 supported_algorithms: tuple[type[HTTPSignatureAlgorithm], ...] = (
     ECDSA_P256_SHA256,
+    ECDSA_P384_SHA384,
     ED25519,
     HMAC_SHA256,
     ML_DSA_44,
@@ -146,6 +149,29 @@ supported_algorithms: tuple[type[HTTPSignatureAlgorithm], ...] = (
 )
 resolver_class: type[HTTPSignatureComponentResolver] = HTTPSignatureComponentResolver
 exception_class: type[HTTPMessageSignaturesException] = InvalidSignature
+
+
+def sign_and_verify_mldsa(message: object) -> None:
+    key44 = mldsa.MLDSA44PrivateKey.generate()
+    key65 = mldsa.MLDSA65PrivateKey.generate()
+    key87 = mldsa.MLDSA87PrivateKey.generate()
+    keys = MappingKeyResolver(
+        private_keys={"44": key44, "65": key65, "87": key87},
+        public_keys={"44": key44.public_key(), "65": key65.public_key(), "87": key87.public_key()},
+    )
+    for key_id, algorithm in (("44", ML_DSA_44), ("65", ML_DSA_65), ("87", ML_DSA_87)):
+        signer = HTTPMessageSigner(signature_algorithm=algorithm, key_resolver=keys)
+        signer.sign(message, key_id=key_id)
+        verifier = HTTPMessageVerifier(signature_algorithm=algorithm, key_resolver=keys)
+        assert_type(verifier.verify(message), list[VerifyResult])
+
+    for operation in (
+        ML_DSA_44(private_key=key44, public_key=key44.public_key()),
+        ML_DSA_65(private_key=key65, public_key=key65.public_key()),
+        ML_DSA_87(private_key=key87, public_key=key87.public_key()),
+    ):
+        signature = assert_type(operation.sign(b"message"), bytes)
+        operation.verify(signature, b"message")
 
 
 def configure_httpx2(secret: bytes) -> SignatureHooks:
