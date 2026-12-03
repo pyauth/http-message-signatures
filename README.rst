@@ -82,8 +82,7 @@ Post-Quantum Cryptography Support
 
 `Recent security guidance <https://csrc.nist.gov/pubs/ir/8547/final>`_ recommends transitioning digital signature
 infrastructure to post-quantum cryptography algorithms. In http-message-signatures, you can follow this guidance
-by requiring the use of the ML-DSA algorithm
-(https://en.wikipedia.org/wiki/ML-DSA), for example:
+by requiring the use of the `ML-DSA <https://en.wikipedia.org/wiki/ML-DSA>`_ algorithm, for example:
 
 .. code-block:: python
 
