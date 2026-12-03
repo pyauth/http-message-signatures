@@ -1,3 +1,10 @@
+Changes for v3.1.0 (2026-12-02)
+===============================
+
+-  Add support for ML-DSA (#43)
+
+-  Documentation and interoperability testing improvements
+
 Changes for v3.0.0 (2026-10-25)
 ===============================
 
