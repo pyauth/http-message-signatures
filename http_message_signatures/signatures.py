@@ -38,7 +38,7 @@ class HTTPSignatureHandler:
         *,
         signature_algorithm: type[HTTPSignatureAlgorithm],
         key_resolver: HTTPSignatureKeyResolver | None,
-        component_resolver_class: type = HTTPSignatureComponentResolver,
+        component_resolver_class: type[HTTPSignatureComponentResolver] = HTTPSignatureComponentResolver,
     ):
         """Configure signing or verification.
 
@@ -171,7 +171,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
         *,
         signature_algorithm: type[HTTPSignatureAlgorithm],
         key_resolver: HTTPSignatureKeyResolver | None = None,
-        component_resolver_class: type = HTTPSignatureComponentResolver,
+        component_resolver_class: type[HTTPSignatureComponentResolver] = HTTPSignatureComponentResolver,
     ):
         """Configure the algorithm and component resolver used for signing.
 
@@ -614,7 +614,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         # verify() calls: callers may mutate or reuse a message between calls.
         @cache
         def component_resolver_factory() -> HTTPSignatureComponentResolver:
-            return cast(HTTPSignatureComponentResolver, self.component_resolver_class(message))
+            return self.component_resolver_class(message)
 
         verify_results = []
         for label, sig_input, signature in self._get_sig_inputs_and_signatures(

@@ -1,7 +1,7 @@
 import urllib.parse
 from collections.abc import Callable, Mapping
 from functools import cached_property
-from typing import Any, ClassVar, TypeAlias, cast
+from typing import Any, ClassVar, TypeAlias
 
 import http_sf
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, rsa
@@ -105,9 +105,10 @@ class HTTPSignatureComponentResolver:
         return urllib.parse.parse_qs(self.url_parts.query or "", keep_blank_values=True)
 
     @staticmethod
-    def _validate_method(method: object) -> None:
+    def _validate_method(method: object) -> str:
         if not isinstance(method, str) or method != method.upper():
             raise HTTPMessageSignaturesException("HTTP request method must be an uppercase string")
+        return method
 
     def resolve(self, component_node: Item) -> str:
         """Return the string value of a parsed Structured Field component item."""
@@ -210,9 +211,8 @@ class HTTPSignatureComponentResolver:
         return str(dictionary[key])
 
     def get_method(self) -> str:
-        if self.message_type == "response":
-            return cast(str, self.message.request.method)
-        return cast(str, self.message.method)
+        request = self.message.request if self.message_type == "response" else self.message
+        return self._validate_method(request.method)
 
     def get_target_uri(self) -> str:
         # An empty OPTIONS target URL path identifies the server as a whole;
@@ -234,7 +234,10 @@ class HTTPSignatureComponentResolver:
         # Clients can expose the HTTP/1.1 request target, including proxy and
         # asterisk forms, which cannot be inferred from an absolute URL alone.
         if hasattr(self.message, "request_target"):
-            return cast(str, self.message.request_target)
+            target = self.message.request_target
+            if not isinstance(target, str):
+                raise HTTPMessageSignaturesException("HTTP request target must be a string")
+            return target
         if self.message.method == "CONNECT":
             return self.url_parts.authority
         return self.get_path() + self.url_parts.query_suffix
