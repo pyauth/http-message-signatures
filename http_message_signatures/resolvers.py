@@ -105,9 +105,10 @@ class HTTPSignatureComponentResolver:
         return urllib.parse.parse_qs(self.url_parts.query or "", keep_blank_values=True)
 
     @staticmethod
-    def _validate_method(method: object) -> None:
+    def _validate_method(method: object) -> str:
         if not isinstance(method, str) or method != method.upper():
             raise HTTPMessageSignaturesException("HTTP request method must be an uppercase string")
+        return method
 
     def resolve(self, component_node: Item) -> str:
         """Return the string value of a parsed Structured Field component item."""
@@ -132,7 +133,7 @@ class HTTPSignatureComponentResolver:
             return self.derived_component_resolvers[component_id](self, **params)
         if component_id not in self.headers:
             raise HTTPMessageSignaturesException(f'Covered header field "{component_id}" not found in the message')
-        field_value = self.headers[component_id]
+        field_value: str = self.headers[component_id]
         unknown = set(params) - self.field_component_parameters
         if unknown:
             raise HTTPMessageSignaturesException(
@@ -181,7 +182,7 @@ class HTTPSignatureComponentResolver:
             )
         return field_value
 
-    def get_dictionary_member(self, component_id: str, field_value: str, params: dict) -> str:
+    def get_dictionary_member(self, component_id: str, field_value: str, params: dict[str, Any]) -> str:
         # RFC 9421 section 2.1.2: the value is the serialization of the named
         # member of the Dictionary Structured Field, parameters included.
         key = params["key"]
@@ -210,9 +211,8 @@ class HTTPSignatureComponentResolver:
         return str(dictionary[key])
 
     def get_method(self) -> str:
-        if self.message_type == "response":
-            return self.message.request.method
-        return self.message.method
+        request = self.message.request if self.message_type == "response" else self.message
+        return self._validate_method(request.method)
 
     def get_target_uri(self) -> str:
         # An empty OPTIONS target URL path identifies the server as a whole;
@@ -234,7 +234,10 @@ class HTTPSignatureComponentResolver:
         # Clients can expose the HTTP/1.1 request target, including proxy and
         # asterisk forms, which cannot be inferred from an absolute URL alone.
         if hasattr(self.message, "request_target"):
-            return self.message.request_target
+            target = self.message.request_target
+            if not isinstance(target, str):
+                raise HTTPMessageSignaturesException("HTTP request target must be a string")
+            return target
         if self.message.method == "CONNECT":
             return self.url_parts.authority
         return self.get_path() + self.url_parts.query_suffix

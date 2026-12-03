@@ -38,7 +38,7 @@ class HTTPSignatureHandler:
         *,
         signature_algorithm: type[HTTPSignatureAlgorithm],
         key_resolver: HTTPSignatureKeyResolver | None,
-        component_resolver_class: type = HTTPSignatureComponentResolver,
+        component_resolver_class: type[HTTPSignatureComponentResolver] = HTTPSignatureComponentResolver,
     ):
         """Configure signing or verification.
 
@@ -113,7 +113,7 @@ class HTTPSignatureHandler:
             if not isinstance(component_value, str):
                 raise HTTPMessageSignaturesException(f'Component value for "{component_key}" must be a string')
             if str(component_id.value).lower() != str(component_id.value):
-                msg = f'Component ID "{component_id.value}" is not all lowercase'  # type: ignore
+                msg = f'Component ID "{component_id.value}" is not all lowercase'
                 raise HTTPMessageSignaturesException(msg)
             if "\n" in component_key:
                 raise HTTPMessageSignaturesException(f'Component ID "{component_key}" contains newline character')
@@ -171,7 +171,7 @@ class HTTPMessageSigner(HTTPSignatureHandler):
         *,
         signature_algorithm: type[HTTPSignatureAlgorithm],
         key_resolver: HTTPSignatureKeyResolver | None = None,
-        component_resolver_class: type = HTTPSignatureComponentResolver,
+        component_resolver_class: type[HTTPSignatureComponentResolver] = HTTPSignatureComponentResolver,
     ):
         """Configure the algorithm and component resolver used for signing.
 
