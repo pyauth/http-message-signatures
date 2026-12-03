@@ -1,3 +1,5 @@
+from typing import Any
+
 from cryptography.hazmat.primitives import hashes, hmac
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.mldsa import (
@@ -45,7 +47,7 @@ class HTTPSignatureAlgorithm:
 
 
 class PEMKeyLoader:
-    def load_pem_keys(self, public_key=None, private_key=None, password=None):  # type: ignore[no-untyped-def]
+    def load_pem_keys(self, public_key: Any = None, private_key: Any = None, password: bytes | None = None) -> None:
         self.public_key, self.private_key = public_key, private_key
         if isinstance(public_key, bytes):
             self.public_key = load_pem_public_key(public_key)
@@ -61,8 +63,12 @@ class RSA_PSS_SHA512(HTTPSignatureAlgorithm, PEMKeyLoader):
 
     algorithm_id = "rsa-pss-sha512"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
-        # type: (rsa.RSAPublicKey | bytes | None, rsa.RSAPrivateKey | bytes | None, bytes | None) -> None
+    def __init__(
+        self,
+        public_key: rsa.RSAPublicKey | bytes | None = None,
+        private_key: rsa.RSAPrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, rsa.RSAPublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")
@@ -83,8 +89,12 @@ class RSA_V1_5_SHA256(RSA_PSS_SHA512):
 
     algorithm_id = "rsa-v1_5-sha256"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
-        # type: (rsa.RSAPublicKey | bytes | None, rsa.RSAPrivateKey | bytes | None, bytes | None) -> None
+    def __init__(
+        self,
+        public_key: rsa.RSAPublicKey | bytes | None = None,
+        private_key: rsa.RSAPrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         super().__init__(public_key=public_key, private_key=private_key, password=password)
         self.padding = padding.PKCS1v15()
         self.hash_algorithm = hashes.SHA256()
@@ -100,8 +110,12 @@ class HMAC_SHA256(HTTPSignatureAlgorithm):
 
     algorithm_id = "hmac-sha256"
 
-    def __init__(self, public_key=None, private_key=None, shared_secret=None):
-        # type: (bytes | None, bytes | None, bytes | None) -> None
+    def __init__(
+        self,
+        public_key: bytes | None = None,
+        private_key: bytes | None = None,
+        shared_secret: bytes | None = None,
+    ) -> None:
         keys = [key for key in (public_key, private_key, shared_secret) if key is not None]
         if not keys:
             raise HTTPMessageSignaturesException("An HMAC key must be supplied")
@@ -126,8 +140,12 @@ class _ECDSA(HTTPSignatureAlgorithm, PEMKeyLoader):
     _hash: type[hashes.HashAlgorithm]
     _coordinate_size: int
 
-    def __init__(self, public_key=None, private_key=None, password=None):
-        # type: (ec.EllipticCurvePublicKey | bytes | None, ec.EllipticCurvePrivateKey | bytes | None, bytes | None) -> None
+    def __init__(
+        self,
+        public_key: ec.EllipticCurvePublicKey | bytes | None = None,
+        private_key: ec.EllipticCurvePrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, ec.EllipticCurvePublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")
@@ -203,8 +221,12 @@ class ED25519(HTTPSignatureAlgorithm, PEMKeyLoader):
 
     algorithm_id = "ed25519"
 
-    def __init__(self, public_key=None, private_key=None, password=None):
-        # type: (ed25519.Ed25519PublicKey | bytes | None, ed25519.Ed25519PrivateKey | bytes | None, bytes | None) -> None
+    def __init__(
+        self,
+        public_key: ed25519.Ed25519PublicKey | bytes | None = None,
+        private_key: ed25519.Ed25519PrivateKey | bytes | None = None,
+        password: bytes | None = None,
+    ) -> None:
         self.load_pem_keys(public_key=public_key, private_key=private_key, password=password)
         if self.public_key and not isinstance(self.public_key, ed25519.Ed25519PublicKey):
             raise HTTPMessageSignaturesException("Unexpected public key type")

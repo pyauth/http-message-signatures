@@ -1,7 +1,7 @@
 import collections
 import datetime
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import cache
 from typing import Any, ClassVar, cast
 from warnings import warn
@@ -83,9 +83,14 @@ class HTTPSignatureHandler:
             result[label] = node
         return result
 
-    def _build_signature_base(  # type: ignore[no-untyped-def]
-        self, message, *, covered_component_ids: list[Any], signature_params: dict[str, Any], component_resolver=None
-    ) -> tuple:
+    def _build_signature_base(
+        self,
+        message: Any,
+        *,
+        covered_component_ids: list[Any],
+        signature_params: dict[str, Any],
+        component_resolver: HTTPSignatureComponentResolver | None = None,
+    ) -> tuple[str, InnerList, dict[str, str]]:
         self._validate_signature_param_types(signature_params)
         assert "@signature-params" not in covered_component_ids
         sig_elements = collections.OrderedDict()
@@ -473,8 +478,9 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         ):
             raise InvalidSignature(f"Signature age exceeds maximum allowable age {max_age}")
 
-    def _get_sig_inputs_and_signatures(self, message, *, expect_tag=None, expect_label=None):
-        # type: (Any, str | None, str | None) -> collections.abc.Iterator[tuple[str, InnerList, Item]]
+    def _get_sig_inputs_and_signatures(
+        self, message: Any, *, expect_tag: str | None = None, expect_label: str | None = None
+    ) -> Iterator[tuple[str, InnerList, Item]]:
         headers = get_header_fields(message.headers)
         sig_inputs = self._parse_dict_header("Signature-Input", headers)
         signatures = self._parse_dict_header("Signature", headers)
@@ -506,7 +512,16 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         if n_sigs == 0:
             raise InvalidSignature("No signatures found matching the expected tag or label")
 
-    def _verify_one(self, *, label, sig_input, signature, message, max_age, component_resolver_factory=None):  # type: ignore[no-untyped-def]
+    def _verify_one(
+        self,
+        *,
+        label: str,
+        sig_input: InnerList,
+        signature: Any,
+        message: Any,
+        max_age: datetime.timedelta | None,
+        component_resolver_factory: Callable[[], HTTPSignatureComponentResolver] | None = None,
+    ) -> VerifyResult:
         self.validate_created_and_expires(sig_input, max_age=max_age)
         if "alg" in sig_input.params and sig_input.params["alg"] != self.signature_algorithm.algorithm_id:
             raise InvalidSignature("Unexpected algorithm specified in the signature")

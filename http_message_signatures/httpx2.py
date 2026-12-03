@@ -230,8 +230,9 @@ class SignatureHooks(_SignatureAdapter):
         signer.sign(adapt_message(request), body=body, **options)
         request.extensions["http_message_signatures.signer"] = self._signing_marker
 
-    def _verify_headers(self, response: httpx2.Response, verifier: HTTPMessageVerifier):
-        # type: (...) -> tuple[_Response, list[VerifyResult]]
+    def _verify_headers(
+        self, response: httpx2.Response, verifier: HTTPMessageVerifier
+    ) -> tuple[_Response, list[VerifyResult]]:
         response.extensions.pop("http_message_signatures", None)
         self._check_origin(response.request, self._verify_origin)
         message = adapt_message(response)

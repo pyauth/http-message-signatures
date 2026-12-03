@@ -65,8 +65,8 @@ class CaseInsensitiveDict(MutableMapping):
     A copy of requests.structures.CaseInsensitiveDict.
     """
 
-    def __init__(self, data=None, **kwargs):  # type: ignore[no-untyped-def]
-        self._store = OrderedDict()
+    def __init__(self, data: Any = None, **kwargs: object) -> None:
+        self._store: OrderedDict[str, tuple[str, object]] = OrderedDict()
         if data is None:
             data = {}
         self.update(data, **kwargs)
