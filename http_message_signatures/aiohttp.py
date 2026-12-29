@@ -436,7 +436,7 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
     Return finite Payloads without preparing them; the middleware buffers and
     closes them. Streaming, FileResponse, and chunked compression are unsupported.
     Signing failures close the connection before headers are sent.
-    Requests with an invalid Host receive an unsigned 400 response.
+    Requests with an invalid Host or dot path segment receive an unsigned 400 response.
 
     The base signer and verifier supply omitted defaults. Configure response
     ``covered_component_ids`` explicitly: the base defaults cover requests.
@@ -467,7 +467,7 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
         # verification results with the exchange, without retaining messages.
         self._request_key = web.RequestKey("http_message_signatures", _ServerState)
         self._response_key = web.ResponseKey("http_message_signatures", _ServerState)
-        self._invalid_host_key = web.ResponseKey("http_message_signatures.invalid_host", bool)
+        self._invalid_request_key = web.ResponseKey("http_message_signatures.invalid_request", bool)
         # aiohttp gives each request its own context. A proxy middleware may
         # clone the request before this state is stored; preparation of an error
         # response can still receive the original request with its older mapping.
@@ -502,9 +502,11 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
             _validate_host_header(get_header_field_lines(headers))
             if not _valid_host(request.host):
                 raise HTTPMessageSignaturesException("Invalid effective Host")
+            if any(segment in (".", "..") for segment in request.rel_url.path_safe.split("/")):
+                raise HTTPMessageSignaturesException("Invalid request path")
         except HTTPMessageSignaturesException:
             bad_response = web.Response(status=400, text="Bad Request")
-            bad_response[self._invalid_host_key] = True
+            bad_response[self._invalid_request_key] = True
             return bad_response
         state = _ServerState(
             _ServerRequest(
@@ -578,7 +580,7 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
         is enabled. With subapplications, it must run after child callbacks too;
         install it on the relevant leaf application, without duplicate registration.
         """
-        if response.get(self._invalid_host_key):
+        if response.get(self._invalid_request_key):
             return
         state: _ServerState | None = response.get(
             self._response_key, request.get(self._request_key, self._request_state.get())
