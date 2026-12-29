@@ -555,6 +555,32 @@ class TestHTTPMessageSignatures(unittest.TestCase):
             with self.subTest(der=der), self.assertRaisesRegex(HTTPMessageSignaturesException, "Invalid DER"):
                 ECDSA_P256_SHA256.signature_from_der(der)
 
+    def test_invalid_signing_input_raises_library_exception(self):
+        signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        options = {"key_id": "test-shared-secret", "use_existing_digest": True}
+        for invalid in (
+            {"covered_component_ids": ('"date',)},
+            {"covered_component_ids": ('"date";',)},
+            {"covered_component_ids": ("d\u00e4te",)},
+            {"covered_component_ids": ('"@method";name="x"',)},
+            {"covered_component_ids": ('"@method";resolver',)},
+            {"covered_component_ids": ('"@query-param"',)},
+            {"covered_component_ids": ("@signature-params",)},
+            {"covered_component_ids": ('"@query-param";name="Pet";other',)},
+            {"key_id": "k\u00e9y"},
+            {"nonce": "line\nbreak"},
+            {"tag": "t\u00e4g"},
+        ):
+            with self.subTest(invalid=invalid):
+                headers = dict(self.test_request.headers)
+                with self.assertRaises(HTTPMessageSignaturesException):
+                    signer.prepare(self.test_request, **{**options, **invalid})
+                self.assertEqual(dict(self.test_request.headers), headers)
+        verifier = HTTPMessageVerifier(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        signer.sign(self.test_request, **options)
+        with self.assertRaises(HTTPMessageSignaturesException):
+            verifier.verify(self.test_request, require_components=('"date',))
+
     def test_reject_scalar_covered_components(self):
         signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
         self.test_request.headers.update({"d": "one", "a": "two", "t": "three", "e": "four"})

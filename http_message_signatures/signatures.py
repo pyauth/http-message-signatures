@@ -92,7 +92,6 @@ class HTTPSignatureHandler:
         component_resolver: HTTPSignatureComponentResolver | None = None,
     ) -> tuple[str, InnerList, dict[str, str]]:
         self._validate_signature_param_types(signature_params)
-        assert "@signature-params" not in covered_component_ids
         sig_elements = collections.OrderedDict()
         seen_components = set()
         if component_resolver is None:
@@ -100,6 +99,8 @@ class HTTPSignatureHandler:
         for component_id in covered_component_ids:
             if not isinstance(component_id, Item) or not isinstance(component_id.value, str):
                 raise HTTPMessageSignaturesException("Component names must be Structured Field Strings")
+            if component_id.value == "@signature-params":
+                raise HTTPMessageSignaturesException('"@signature-params" cannot be a covered component')
             component_key = str(component_id)
             # Reject repeated identities before resolving potentially large values.
             # Component identity ignores parameter order (RFC 9421 section 2).
@@ -146,7 +147,10 @@ class HTTPSignatureHandler:
             sig_elements[component_key] = component_value
         sig_params_node = InnerList(covered_component_ids)
         sig_params_node.params.update(signature_params)
-        sig_elements['"@signature-params"'] = str(sig_params_node)
+        try:
+            sig_elements['"@signature-params"'] = str(sig_params_node)
+        except ValueError as e:
+            raise HTTPMessageSignaturesException("Invalid signature parameter value") from e
         sig_base = "\n".join(f"{k}: {v}" for k, v in sig_elements.items())
         if not sig_base.isascii():
             raise HTTPMessageSignaturesException("Signature base contains non-ASCII characters")

@@ -130,7 +130,12 @@ class HTTPSignatureComponentResolver:
                 raise HTTPMessageSignaturesException(
                     f'Component "{component_id}" requires "req" in a response signature'
                 )
-            return self.derived_component_resolvers[component_id](self, **params)
+            try:
+                return self.derived_component_resolvers[component_id](self, **params)
+            except TypeError as e:
+                raise HTTPMessageSignaturesException(
+                    f'Invalid parameters on covered derived component "{component_id}"'
+                ) from e
         if component_id not in self.headers:
             raise HTTPMessageSignaturesException(f'Covered header field "{component_id}" not found in the message')
         field_value: str = self.headers[component_id]

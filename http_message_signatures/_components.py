@@ -20,7 +20,10 @@ def _parse_component_ids(component_ids: Sequence[str]) -> list[Item]:
         if not isinstance(component_id, str):
             raise HTTPMessageSignaturesException("Component identifiers must be strings")
         node = Item()
-        node.parse((component_id if component_id.startswith('"') else http_sf.ser(component_id)).encode())
+        try:
+            node.parse((component_id if component_id.startswith('"') else http_sf.ser(component_id)).encode())
+        except ValueError as e:
+            raise HTTPMessageSignaturesException(f"Invalid component identifier {component_id!r}") from e
         if not isinstance(node.value, str) or node.value != node.value.lower():
             raise HTTPMessageSignaturesException("Component names must be lowercase Structured Field strings")
         nodes.append(node)
