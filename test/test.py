@@ -5,6 +5,7 @@ import base64
 import copy
 import hashlib
 import hmac
+import http
 import io
 import json
 import os
@@ -3011,6 +3012,20 @@ class TestHTTPMessageSignatures(unittest.TestCase):
         self.test_request.url = "https://example.com/resource"
         with self.assertRaises(InvalidSignature):
             verifier.verify(self.test_request)
+
+    def test_status_component_accepts_http_status_members(self):
+        signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        verifier = HTTPMessageVerifier(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        self.test_response.status_code = http.HTTPStatus.CREATED
+        signer.sign(
+            self.test_response,
+            key_id="test-shared-secret",
+            covered_component_ids=("@status",),
+            use_existing_digest=True,
+        )
+        self.test_response.status_code = 201
+        result = verifier.verify(self.test_response)[0]
+        self.assertEqual(result.covered_components['"@status"'], "201")
 
     def test_response_requires_req_for_request_components(self):
         signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)

@@ -264,7 +264,9 @@ class HTTPSignatureComponentResolver:
     def get_status(self) -> str:
         if self.message_type != "response":
             raise HTTPMessageSignaturesException('Unexpected "@status" component in a request signature')
-        return str(self.message.status_code)
+        status = self.message.status_code
+        # Python 3.10 formats http.HTTPStatus members as "HTTPStatus.OK".
+        return str(int(status) if isinstance(status, int) else status)
 
 
 class HTTPSignatureKeyResolver:
