@@ -32,7 +32,8 @@ from ._integrations import (
 )
 from ._messages import _HeaderFields, _Request, _Response
 from .exceptions import HTTPMessageSignaturesException, InvalidSignature
-from .structures import VerifyResult
+from .resolvers import _valid_host, _validate_host_header
+from .structures import VerifyResult, get_header_field_lines
 
 
 class SigningOptions(_SigningOptions):
@@ -435,6 +436,7 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
     Return finite Payloads without preparing them; the middleware buffers and
     closes them. Streaming, FileResponse, and chunked compression are unsupported.
     Signing failures close the connection before headers are sent.
+    Requests with an invalid Host receive an unsigned 400 response.
 
     The base signer and verifier supply omitted defaults. Configure response
     ``covered_component_ids`` explicitly: the base defaults cover requests.
@@ -465,6 +467,7 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
         # verification results with the exchange, without retaining messages.
         self._request_key = web.RequestKey("http_message_signatures", _ServerState)
         self._response_key = web.ResponseKey("http_message_signatures", _ServerState)
+        self._invalid_host_key = web.ResponseKey("http_message_signatures.invalid_host", bool)
         # aiohttp gives each request its own context. A proxy middleware may
         # clone the request before this state is stored; preparation of an error
         # response can still receive the original request with its older mapping.
@@ -494,11 +497,20 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
     @web.middleware
     async def _middleware(self, request: web.Request, handler: Handler) -> web.StreamResponse:
         raw_headers = request.raw_headers
+        headers = _HeaderFields.from_raw(lambda: raw_headers)
+        try:
+            _validate_host_header(get_header_field_lines(headers))
+            if not _valid_host(request.host):
+                raise HTTPMessageSignaturesException("Invalid effective Host")
+        except HTTPMessageSignaturesException:
+            bad_response = web.Response(status=400, text="Bad Request")
+            bad_response[self._invalid_host_key] = True
+            return bad_response
         state = _ServerState(
             _ServerRequest(
                 method=request.method,
                 url=str(request.url),
-                headers=_HeaderFields.from_raw(lambda: raw_headers),
+                headers=headers,
                 request_target=request.raw_path,
             )
         )
@@ -566,6 +578,8 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
         is enabled. With subapplications, it must run after child callbacks too;
         install it on the relevant leaf application, without duplicate registration.
         """
+        if response.get(self._invalid_host_key):
+            return
         state: _ServerState | None = response.get(
             self._response_key, request.get(self._request_key, self._request_state.get())
         )

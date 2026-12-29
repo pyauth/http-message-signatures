@@ -11,6 +11,20 @@ from ._url import parse_url
 from .exceptions import HTTPMessageSignaturesException
 from .structures import CaseInsensitiveDict, get_header_field_lines
 
+
+def _valid_host(host: str) -> bool:
+    try:
+        return parse_url(f"http://{host}").authority == host
+    except HTTPMessageSignaturesException:
+        return False
+
+
+def _validate_host_header(fields: CaseInsensitiveDict) -> None:
+    hosts = fields.get("host", [])
+    if hosts and (len(hosts) != 1 or not _valid_host(hosts[0])):
+        raise HTTPMessageSignaturesException("Invalid Host header field")
+
+
 SigningKey: TypeAlias = (
     bytes
     | rsa.RSAPrivateKey
@@ -81,15 +95,16 @@ class HTTPSignatureComponentResolver:
 
     def __init__(self, message: Any) -> None:
         self.message = message
+        self.header_field_lines = get_header_field_lines(message.headers)
         self.message_type = "request"
         if hasattr(message, "status_code"):
             self.message_type = "response"
         if self.message_type == "request":
             self._validate_method(message.method)
+            _validate_host_header(self.header_field_lines)
             self.url_parts = parse_url(str(message.url))
         elif hasattr(message, "request") and message.request is not None:
             self._validate_method(message.request.method)
-        self.header_field_lines = get_header_field_lines(message.headers)
         self.headers = CaseInsensitiveDict(
             (name, ", ".join(values)) for name, values in self.header_field_lines.items()
         )

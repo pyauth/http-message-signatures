@@ -2880,6 +2880,26 @@ class TestHTTPMessageSignatures(unittest.TestCase):
         with self.assertRaisesRegex(InvalidSignature, "Invalid URL"):
             verifier.verify(self.test_response)
 
+    def test_malformed_host_header_rejected_by_shared_resolver(self):
+        signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        verifier = HTTPMessageVerifier(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        for host in ("example.com/path", "example.com?", "example.com#", "user@example.com", "example.com:bad"):
+            with self.subTest(host=host):
+                message = copy.deepcopy(self.test_request)
+                signer.sign(message, key_id="test-shared-secret", use_existing_digest=True)
+                message.headers["Host"] = host
+                with self.assertRaisesRegex(HTTPMessageSignaturesException, "Invalid Host"):
+                    HTTPSignatureComponentResolver(message)
+                with self.assertRaisesRegex(InvalidSignature, "Invalid Host"):
+                    verifier.verify(message)
+
+        message = copy.deepcopy(self.test_request)
+        message.headers = HTTPMessage()
+        message.headers.add_header("Host", "example.com")
+        message.headers.add_header("Host", "example.com")
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "Invalid Host"):
+            HTTPSignatureComponentResolver(message)
+
     def test_url_component_canonicalization(self):
         cases = (
             ("https://EXAMPLE.com:443", "example.com", "/", "/", "https://EXAMPLE.com:443/"),
