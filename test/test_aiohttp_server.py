@@ -161,6 +161,39 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status, 400)
         handler.assert_not_awaited()
 
+    async def test_rejects_dot_path_segments_before_handler_in_every_mode(self):
+        targets = (
+            "/admin/../public",
+            "/admin/./public",
+            "/admin/..",
+            "/admin/.",
+            "/admin/%2e%2e/public",
+            "/admin/%2E/public",
+        )
+        for mode in ServerSignatureMiddlewareMode:
+            with self.subTest(mode=mode):
+                signatures = self.middleware(mode)
+                server = await self.start(signatures)
+                for target in targets:
+                    with self.subTest(mode=mode, target=target):
+                        response = await self.raw_request(server, target, "example.com")
+                        headers = response.split(b"\r\n\r\n", 1)[0].lower()
+                        self.assertTrue(response.startswith(b"HTTP/1.1 400"), response)
+                        self.assertNotIn(b"signature:", headers)
+                self.assertFalse(self.seen)
+
+    async def test_dot_like_paths_and_query_values_still_sign_response(self):
+        signatures = self.middleware(ServerSignatureMiddlewareMode.SIGN_RESPONSE)
+        server = await self.start(signatures)
+        targets = ("/..well-known/public", "/file..txt", "/public?x=/..", "/public?x=/./a")
+        for target in targets:
+            with self.subTest(target=target):
+                response = await self.raw_request(server, target, "example.com")
+                headers = response.split(b"\r\n\r\n", 1)[0].lower()
+                self.assertTrue(response.startswith(b"HTTP/1.1 200"), response)
+                self.assertIn(b"signature:", headers)
+        self.assertEqual(len(self.seen), len(targets))
+
     async def test_modes_and_connection_reuse(self):
         for mode in ServerSignatureMiddlewareMode:
             with self.subTest(mode=mode):
