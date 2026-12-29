@@ -111,9 +111,7 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
     async def raw_request(server, target, host):
         reader, writer = await asyncio.open_connection(server.host, server.port)
         try:
-            writer.write(
-                f"GET {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii")
-            )
+            writer.write(f"GET {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii"))
             await writer.drain()
             return await reader.read()
         finally:
