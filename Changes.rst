@@ -1,3 +1,10 @@
+Changes for v3.1.1 (2026-12-29)
+===============================
+
+- Reject dot segments in aiohttp server paths (#65)
+
+- Reject malformed Host values during signature processing (#64)
+
 Changes for v3.1.0 (2026-12-02)
 ===============================
 
