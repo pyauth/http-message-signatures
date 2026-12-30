@@ -108,22 +108,33 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
         return SignatureMiddleware(mode, **options)
 
     @staticmethod
-    async def raw_request(server, target, host):
+    async def raw_request(server, target, host, headers=()):
         reader, writer = await asyncio.open_connection(server.host, server.port)
         try:
-            writer.write(f"GET {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode("ascii"))
+            extra = "".join(f"{name}: {value}\r\n" for name, value in headers)
+            writer.write(f"GET {target} HTTP/1.1\r\nHost: {host}\r\n{extra}Connection: close\r\n\r\n".encode("ascii"))
             await writer.drain()
             return await reader.read()
         finally:
             writer.close()
             await writer.wait_closed()
 
-    async def test_rejects_malformed_host_before_handler_in_every_mode(self):
+    async def test_rejects_invalid_or_ambiguous_host_before_handler_in_every_mode(self):
+        hosts = (
+            "example.com/public#",
+            "example.com/public?",
+            "example.com/public",
+            "user@example.com",
+            "example.com:08080",
+            "example.com:80",
+            "example.com:99999",
+            "[v1.example.com]",
+        )
         for mode in ServerSignatureMiddlewareMode:
             with self.subTest(mode=mode):
                 signatures = self.middleware(mode)
                 server = await self.start(signatures)
-                for host in ("example.com/public#", "example.com/public?", "example.com/public", "user@example.com"):
+                for host in hosts:
                     with self.subTest(mode=mode, host=host):
                         response = await self.raw_request(server, "/admin/delete?user=1", host)
                         headers = response.split(b"\r\n\r\n", 1)[0].lower()
@@ -134,7 +145,7 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
     async def test_valid_host_still_signs_response(self):
         signatures = self.middleware(ServerSignatureMiddlewareMode.SIGN_RESPONSE)
         server = await self.start(signatures)
-        for host in ("example.com", "example.com:8080", "[::1]:8080"):
+        for host in ("Example.COM", "example.com:8080", "[::1]:8080"):
             with self.subTest(host=host):
                 response = await self.raw_request(server, "/public", host)
                 headers = response.split(b"\r\n\r\n", 1)[0].lower()
@@ -142,24 +153,60 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(b"signature:", headers)
         self.assertEqual(len(self.seen), 3)
 
-    async def test_rejects_invalid_effective_host_from_proxy(self):
+    async def test_signed_authority_must_match_domain_routing(self):
+        async def public(request):
+            return web.Response(text="public")
+
+        async def fallback(request):
+            self.seen.append(request)
+            return web.Response(text="fallback")
+
+        signatures = self.middleware(ServerSignatureMiddlewareMode.VERIFY_REQUEST)
+        app = web.Application(**signatures.application_kwargs)
+        child = web.Application()
+        child.router.add_get("/public", public)
+        host = "public.example.com:8080"
+        app.add_domain(host, child)
+        app.router.add_get("/public", fallback)
+        server = TestServer(app)
+        await server.start_server()
+        self.addAsyncCleanup(server.close)
+
+        url = f"http://{host}/public"
+        message = _Request("GET", url, {})
+        self.signer.sign(message, key_id="key")
+        for target in ("/public", url):
+            response = await self.raw_request(server, target, host, message.headers.items())
+            self.assertTrue(response.startswith(b"HTTP/1.1 200"), response)
+            self.assertEqual(response.split(b"\r\n\r\n", 1)[1], b"public")
+        for target, other_host in (("/public", "public.example.com:08080"), (url, "other.example.com:8080")):
+            with self.subTest(target=target, host=other_host):
+                response = await self.raw_request(server, target, other_host, message.headers.items())
+                self.assertTrue(response.startswith(b"HTTP/1.1 400"), response)
+        self.assertFalse(self.seen)
+
+    async def test_rejects_changed_host_from_proxy(self):
         @web.middleware
         async def trusted_proxy(request, handler):
-            return await handler(request.clone(host="example.com/public#"))
+            return await handler(request.clone(host=override))
 
         signatures = self.middleware(ServerSignatureMiddlewareMode.SIGN_RESPONSE)
         server = await self.start(signatures, before=(trusted_proxy,))
-        response = await self.raw_request(server, "/admin/delete", "example.com")
-        self.assertTrue(response.startswith(b"HTTP/1.1 400"), response)
+        for override in ("example.com/public#", "other.example.com"):
+            with self.subTest(override=override):
+                response = await self.raw_request(server, "/admin/delete", "example.com")
+                self.assertTrue(response.startswith(b"HTTP/1.1 400"), response)
         self.assertFalse(self.seen)
 
-    async def test_rejects_duplicate_host_fields(self):
+    async def test_rejects_missing_or_duplicate_host_fields(self):
         signatures = self.middleware(ServerSignatureMiddlewareMode.SIGN_RESPONSE)
-        request = make_mocked_request("GET", "/", headers=CIMultiDict([("Host", "a.example"), ("Host", "b.example")]))
-        handler = AsyncMock()
-        response = await signatures._middleware(request, handler)
-        self.assertEqual(response.status, 400)
-        handler.assert_not_awaited()
+        for hosts in ([], [("Host", "a.example"), ("Host", "b.example")]):
+            with self.subTest(hosts=hosts):
+                request = make_mocked_request("GET", "/", headers=CIMultiDict(hosts))
+                handler = AsyncMock()
+                response = await signatures._middleware(request, handler)
+                self.assertEqual(response.status, 400)
+                handler.assert_not_awaited()
 
     async def test_rejects_dot_path_segments_before_handler_in_every_mode(self):
         targets = (
@@ -583,7 +630,9 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
         for error in (RuntimeError("payload failed"), asyncio.CancelledError()):
             with self.subTest(error=type(error)):
                 signatures = self.middleware(ServerSignatureMiddlewareMode.SIGN_RESPONSE)
-                request = make_mocked_request("GET", "/", app=web.Application(**signatures.application_kwargs))
+                request = make_mocked_request(
+                    "GET", "/", headers={"Host": "example.com"}, app=web.Application(**signatures.application_kwargs)
+                )
                 request.app.on_response_prepare.append(signatures.on_response_prepare)
                 payload = BytesPayload(b"hello")
                 handler = AsyncMock(return_value=web.Response(body=payload))
@@ -623,16 +672,16 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
             )
             self.verifier.verify(view, body=await response.read(), require_components=("x-child",))
 
-    async def test_trusted_proxy_clone(self):
+    async def test_trusted_proxy_preserves_host(self):
         @web.middleware
         async def trusted_proxy(request, handler):
-            return await handler(request.clone(scheme="https", host="public.example"))
+            return await handler(request.clone(scheme="https"))
 
         signatures = self.middleware()
         server = await self.start(signatures, before=(trusted_proxy,))
         url = server.make_url("/a%2Fb?x=1")
         public_url = URL("https://public.example/a%2Fb?x=1", encoded=True)
-        headers = CIMultiDict()
+        headers = CIMultiDict({"Host": "public.example"})
         self.signer.sign(_Request("POST", str(public_url), headers), key_id="key", body=b"hello")
         async with aiohttp.ClientSession() as client:
             for body in (b"hello", b"tampered"):
@@ -668,7 +717,7 @@ class AiohttpServerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_invalid_signature_headers_precede_body_read(self):
         signatures = self.middleware(ServerSignatureMiddlewareMode.VERIFY_REQUEST)
-        request = make_mocked_request("POST", "/", payload=EMPTY_PAYLOAD)
+        request = make_mocked_request("POST", "/", headers={"Host": "example.com"}, payload=EMPTY_PAYLOAD)
         handler = AsyncMock()
         with patch.object(request, "read", side_effect=AssertionError("read unauthenticated body")) as read:
             with self.assertRaises(InvalidSignature):

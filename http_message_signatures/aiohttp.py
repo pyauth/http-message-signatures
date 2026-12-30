@@ -31,6 +31,7 @@ from ._integrations import (
     _VerificationOptions,
 )
 from ._messages import _HeaderFields, _Request, _Response
+from ._url import parse_url
 from .exceptions import HTTPMessageSignaturesException, InvalidSignature
 from .resolvers import _valid_host, _validate_host_header
 from .structures import VerifyResult, get_header_field_lines
@@ -425,6 +426,8 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
     Pass ``**middleware.application_kwargs`` to ``web.Application``. For signing,
     register ``middleware.on_response_prepare`` last, after all header changes.
     Place trusted proxy middleware before this middleware and body consumers after it.
+    Configure proxies to forward the public Host before aiohttp routes the request.
+    Middleware may restore the scheme but must preserve the Host header and path.
 
     Verification buffers encoded requests, validates their digests, and restores
     decoded content for aiohttp readers. Both buffers respect ``request.client_max_size``;
@@ -436,7 +439,10 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
     Return finite Payloads without preparing them; the middleware buffers and
     closes them. Streaming, FileResponse, and chunked compression are unsupported.
     Signing failures close the connection before headers are sent.
-    Requests with an invalid Host or dot path segment receive an unsigned 400 response.
+    Host must match the authority of the serialized request URL, ignoring case.
+    This excludes explicit default ports that aiohttp omits from the URL.
+    A missing, invalid or mismatched Host or a dot path segment results in an
+    unsigned 400 response.
 
     The base signer and verifier supply omitted defaults. Configure response
     ``covered_component_ids`` explicitly: the base defaults cover requests.
@@ -504,14 +510,19 @@ class ServerSignatureMiddleware(_SignatureConfiguration):
                 raise HTTPMessageSignaturesException("Invalid effective Host")
             if any(segment in (".", "..") for segment in request.rel_url.path_safe.split("/")):
                 raise HTTPMessageSignaturesException("Invalid request path")
-        except HTTPMessageSignaturesException:
+            # aiohttp routes by Host, but signatures use the serialized URL.
+            # Even a leading zero in the port can change which handler runs.
+            url = str(request.url)
+            if request.headers.get("Host", "").lower() != parse_url(url).authority.lower():
+                raise HTTPMessageSignaturesException("Host does not match the request URL")
+        except (HTTPMessageSignaturesException, ValueError):
             bad_response = web.Response(status=400, text="Bad Request")
             bad_response[self._invalid_request_key] = True
             return bad_response
         state = _ServerState(
             _ServerRequest(
                 method=request.method,
-                url=str(request.url),
+                url=url,
                 headers=headers,
                 request_target=request.raw_path,
             )
