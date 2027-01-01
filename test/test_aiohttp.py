@@ -297,35 +297,35 @@ class AiohttpTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(InvalidSignature):
                     signatures.verification_results(responses[0])
 
-    async def test_repeated_content_encoding_matches_native_aiohttp(self):
+    async def test_repeated_content_encoding_is_rejected(self):
         encoded = gzip.compress(PLAIN)
-        encodings = ()
+        split_field = False
 
         async def endpoint(request):
-            return await self.signed_response(
+            response = await self.signed_response(
                 request,
                 encoded,
-                headers=[("Content-Encoding", encoding) for encoding in encodings],
-                components=("@status", '"content-encoding";bs'),
+                headers=[("Content-Encoding", "identity, gzip")],
+                components=("@status", "content-encoding"),
             )
+            if split_field:
+                del response.headers["Content-Encoding"]
+                response.headers.add("Content-Encoding", "identity")
+                response.headers.add("Content-Encoding", "gzip")
+            return response
 
         self.endpoint = endpoint
         middleware = self.middleware(
             SignatureMiddlewareMode.VERIFY_RESPONSE,
-            verify_options={"require_components": ("@status", '"content-encoding";bs')},
+            verify_options={"require_components": ("@status", "content-encoding")},
         )
-        async with (
-            aiohttp.ClientSession() as native,
-            aiohttp.ClientSession(**middleware.session_kwargs) as verified,
-        ):
-            for encodings in (("identity", "gzip"), ("gzip", "identity"), ("gzip", "gzip")):
-                with self.subTest(encodings=encodings):
-                    async with native.get(self.origin) as response:
-                        expected = await response.read()
-                    async with verified.get(self.origin) as response:
-                        self.assertEqual(await response.read(), expected)
-                        self.assertEqual(tuple(response.headers.getall("Content-Encoding")), encodings)
-                        self.assertEqual(middleware.verification_results(response)[0].body, encoded)
+        async with aiohttp.ClientSession(**middleware.session_kwargs) as verified:
+            async with verified.get(self.origin) as response:
+                self.assertEqual(await response.read(), encoded)
+                self.assertEqual(middleware.verification_results(response)[0].body, encoded)
+            split_field = True
+            with self.assertRaisesRegex(InvalidSignature, "Multiple Content-Encoding"):
+                await verified.get(self.origin)
 
     async def test_decoded_streams_large_bodies_and_connection_reuse(self):
         plain = b"buffered content\n" * 100000

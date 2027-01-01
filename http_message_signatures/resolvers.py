@@ -64,6 +64,8 @@ class HTTPSignatureComponentResolver:
     requires iteration over names, membership testing, assignment, and deletion.
     Binary wrapping (``bs``) requires separate field lines; strings represent
     their original bytes decoded as Latin-1.
+    Multiple Content-Encoding field lines are rejected because combining them
+    can hide a different content decoding decision from signature verification.
 
     A request may provide ``request_target`` for an HTTP/1.1 target that cannot
     be inferred from ``url``, such as an absolute-form proxy target or ``*``.
@@ -96,6 +98,8 @@ class HTTPSignatureComponentResolver:
     def __init__(self, message: Any) -> None:
         self.message = message
         self.header_field_lines = get_header_field_lines(message.headers)
+        if len(self.header_field_lines.get("content-encoding", [])) > 1:
+            raise HTTPMessageSignaturesException("Multiple Content-Encoding field lines are not supported")
         self.message_type = "request"
         if hasattr(message, "status_code"):
             self.message_type = "response"
