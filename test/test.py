@@ -2900,6 +2900,30 @@ class TestHTTPMessageSignatures(unittest.TestCase):
         with self.assertRaisesRegex(HTTPMessageSignaturesException, "Invalid Host"):
             HTTPSignatureComponentResolver(message)
 
+    def test_multiple_content_encoding_field_lines_rejected(self):
+        signer = HTTPMessageSigner(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        verifier = HTTPMessageVerifier(signature_algorithm=HMAC_SHA256, key_resolver=self.key_resolver)
+        for source, base_components in ((self.test_request, ("@method",)), (self.test_response, ("@status",))):
+            for cover_encoding in (False, True):
+                with self.subTest(response=source is self.test_response, cover_encoding=cover_encoding):
+                    message = copy.deepcopy(source)
+                    message.headers = HTTPMessage()
+                    message.headers.add_header("Content-Encoding", "identity, gzip")
+                    components = base_components + (("content-encoding",) if cover_encoding else ())
+                    signer.sign(message, key_id="test-shared-secret", covered_component_ids=components)
+                    verifier.verify(message)
+                    signature_input = message.headers["Signature-Input"]
+                    signature = message.headers["Signature"]
+                    message.headers = HTTPMessage()
+                    message.headers.add_header("Content-Encoding", "identity")
+                    message.headers.add_header("content-encoding", "gzip")
+                    message.headers.add_header("Signature-Input", signature_input)
+                    message.headers.add_header("Signature", signature)
+                    with self.assertRaisesRegex(InvalidSignature, "Multiple Content-Encoding"):
+                        verifier.verify(message)
+                    with self.assertRaisesRegex(HTTPMessageSignaturesException, "Multiple Content-Encoding"):
+                        signer.sign(message, key_id="test-shared-secret", covered_component_ids=components)
+
     def test_url_component_canonicalization(self):
         cases = (
             ("https://EXAMPLE.com:443", "example.com", "/", "/", "https://EXAMPLE.com:443/"),
