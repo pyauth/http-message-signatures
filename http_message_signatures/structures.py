@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from .algorithms import HTTPSignatureAlgorithm
+from .exceptions import HTTPMessageSignaturesException
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,10 @@ class VerifyResult(NamedTuple):
     :ivar body: Content bytes that the verifier validated against a signed digest,
         before decoding; otherwise ``None``.
     :ivar nonce: Signed nonce, or ``None`` when omitted.
+
+    Pass results returned by ``verify()`` to ``verify_body()`` without rebuilding
+    or changing their covered components; staged body verification uses state
+    captured with the signed headers.
     """
 
     label: str
@@ -48,6 +53,40 @@ class VerifyResult(NamedTuple):
     parameters: dict[str, int | str]
     body: bytes | None
     nonce: str | None
+
+
+class _VerifiedComponentState(NamedTuple):
+    signed_values: tuple[tuple[str, str], ...]
+    identities: frozenset[tuple[Any, frozenset[tuple[str, Any]]]]
+    digest_components: tuple[tuple[str, str | None], ...]
+    content_digest_present: bool
+
+
+class _VerifiedComponents(dict[str, str]):
+    """Signed values and captured decisions retained for staged body verification."""
+
+    __slots__ = ("__state",)
+
+    def __init__(
+        self,
+        values: Mapping[str, str],
+        *,
+        identities: frozenset[tuple[Any, frozenset[tuple[str, Any]]]],
+        digest_components: tuple[tuple[str, str | None], ...],
+        content_digest_present: bool,
+    ) -> None:
+        super().__init__(values)
+        self.__state = _VerifiedComponentState(
+            tuple(self.items()), identities, digest_components, content_digest_present
+        )
+
+    @property
+    def _state(self) -> _VerifiedComponentState:
+        return self.__state
+
+    def _check_unchanged(self) -> None:
+        if tuple(self.items()) != self.__state.signed_values:
+            raise HTTPMessageSignaturesException("Verified covered components changed after verification")
 
 
 def normalize_header_value(value: str) -> str:

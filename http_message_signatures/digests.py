@@ -11,7 +11,7 @@ from http_sf.compat import Dictionary, Item
 from ._components import _parse_component_ids
 from ._messages import _Headers
 from .exceptions import HTTPMessageSignaturesException, InvalidSignature
-from .structures import get_header_fields
+from .structures import _VerifiedComponents, get_header_fields
 
 
 def _is_content_digest(component: Item) -> bool:
@@ -119,10 +119,16 @@ class ContentDigest:
         """This method validates digest components from an authenticated mapping.
 
         Pass all of VerifyResult.covered_components, or a subset selected by the
-        caller's coverage policy. The method returns whether it validated a digest. Request
-        components qualified with ``req`` do not cover a response's body.
+        caller's coverage policy. Copy the mapping before selecting a subset.
+        The method returns whether it validated a digest. Request components
+        qualified with ``req`` do not cover a response's body.
         """
         cls._check_body(body)
+        if isinstance(covered_components, _VerifiedComponents):
+            covered_components._check_unchanged()
+            for value, key in covered_components._state.digest_components:
+                cls.verify(value, body, key=key)
+            return bool(covered_components._state.digest_components)
         verified = False
         for identifier, value in covered_components.items():
             node = _parse_component_ids((identifier,))[0]

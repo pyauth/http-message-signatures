@@ -115,6 +115,10 @@ class HTTPSignatureComponentResolver:
         self._parsed_dictionaries: dict[str, Dictionary] = {}
         self._serialized_structured_fields: dict[tuple[str, str], str] = {}
 
+    def has_field(self, name: str) -> bool:
+        """Return whether the resolver's header snapshot contains a field."""
+        return name in self.header_field_lines
+
     @cached_property
     def _request_resolver(self) -> "HTTPSignatureComponentResolver":
         return self.__class__(self.message.request)

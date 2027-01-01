@@ -20,6 +20,7 @@ from http_message_signatures import (
     MappingKeyResolver,
     algorithms,
 )
+from http_message_signatures._components import _parse_component_ids
 from http_message_signatures.exceptions import InvalidSignature
 from http_message_signatures.httpx2 import (
     SignatureHooks,
@@ -242,6 +243,48 @@ class TestContentDigest(SignatureTestCase):
         response.headers["Content-Digest"] = ContentDigest.create(b"")
         with self.assertRaises(InvalidSignature):
             self.verifier.verify(message, body=b"")
+
+    def test_staged_body_verification_keeps_header_snapshot(self):
+        response = httpx2.Response(
+            204,
+            request=httpx2.Request("GET", ORIGIN),
+            headers={"Content-Digest": ContentDigest.create(b"")},
+            content=b"",
+        )
+        message = adapt_message(response)
+        self.signer.sign(message, key_id="server", covered_component_ids=("@status",), use_existing_digest=True)
+        results = self.verifier.verify(message)
+        del response.headers["Content-Digest"]
+        with self.assertRaisesRegex(InvalidSignature, "signed Content-Digest"):
+            self.verifier.verify_body(message, results, b"")
+
+    def test_staged_body_verification_reuses_parsed_components(self):
+        response = httpx2.Response(200, request=httpx2.Request("GET", ORIGIN), content=b"hello")
+        message = adapt_message(response)
+        self.signer.sign(message, key_id="server", covered_component_ids=("@status",), body=b"hello")
+        with patch("http_message_signatures.signatures._parse_component_ids", wraps=_parse_component_ids) as parse_ids:
+            results = self.verifier.verify(
+                message, require_components=("@status", "content-digest", "@signature-params")
+            )
+        self.assertEqual(parse_ids.call_count, 1)
+        response.headers["Content-Digest"] = ContentDigest.create(b"other")
+        with patch("http_message_signatures.digests._parse_component_ids", side_effect=AssertionError("reparsed")):
+            verified = self.verifier.verify_body(message, results, b"hello")
+            self.assertEqual(verified[0].body, b"hello")
+            with self.assertRaises(InvalidSignature):
+                self.verifier.verify_body(message, results, b"other")
+        subset = dict(results[0].covered_components)
+        del subset['"content-digest"']
+        self.assertFalse(ContentDigest.verify_components(subset, b"hello"))
+        results[0].covered_components['"content-digest"'] = ContentDigest.create(b"other")
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "changed after verification"):
+            self.verifier.verify_body(message, results, b"hello")
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "changed after verification"):
+            ContentDigest.verify_components(results[0].covered_components, b"hello")
+        rebuilt = results[0]._replace(covered_components=dict(results[0].covered_components))
+        with self.assertRaisesRegex(HTTPMessageSignaturesException, "returned by verify"):
+            self.verifier.verify_body(message, (rebuilt,), b"hello")
+        self.assertTrue(ContentDigest.verify_components({'"content-digest"': ContentDigest.create(b"hello")}, b"hello"))
 
     def test_each_selected_signature_must_cover_body(self):
         response = httpx2.Response(200, request=httpx2.Request("GET", ORIGIN), content=b"hello")

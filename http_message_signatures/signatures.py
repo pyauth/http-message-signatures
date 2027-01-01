@@ -17,6 +17,7 @@ from .resolvers import HTTPSignatureComponentResolver, HTTPSignatureKeyResolver
 from .structures import (
     PreparedSignature,
     VerifyResult,
+    _VerifiedComponents,
     get_header_field_lines,
     get_header_fields,
 )
@@ -90,11 +91,13 @@ class HTTPSignatureHandler:
         covered_component_ids: list[Any],
         signature_params: dict[str, Any],
         component_resolver: HTTPSignatureComponentResolver | None = None,
-    ) -> tuple[str, InnerList, dict[str, str]]:
+        capture_verification_state: bool = False,
+    ) -> tuple[str, InnerList, _VerifiedComponents]:
         self._validate_signature_param_types(signature_params)
         assert "@signature-params" not in covered_component_ids
         sig_elements = collections.OrderedDict()
         seen_components = set()
+        digest_components: list[tuple[str, str | None]] = []
         if component_resolver is None:
             component_resolver = self.component_resolver_class(message)
         for component_id in covered_component_ids:
@@ -144,13 +147,20 @@ class HTTPSignatureHandler:
                     f'Derived component "{component_key}" must be printable with no surrounding whitespace'
                 )
             sig_elements[component_key] = component_value
+            if _is_content_digest(component_id):
+                digest_components.append((component_value, cast(str | None, component_id.params.get("key"))))
         sig_params_node = InnerList(covered_component_ids)
         sig_params_node.params.update(signature_params)
         sig_elements['"@signature-params"'] = str(sig_params_node)
         sig_base = "\n".join(f"{k}: {v}" for k, v in sig_elements.items())
         if not sig_base.isascii():
             raise HTTPMessageSignaturesException("Signature base contains non-ASCII characters")
-        return sig_base, sig_params_node, sig_elements
+        return sig_base, sig_params_node, _VerifiedComponents(
+            sig_elements,
+            identities=frozenset(seen_components | {_component_identity(Item("@signature-params"))}),
+            digest_components=tuple(digest_components),
+            content_digest_present=capture_verification_state and component_resolver.has_field("content-digest"),
+        )
 
     @staticmethod
     def _validate_signature_param_types(params: Mapping[str, object]) -> None:
@@ -542,6 +552,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
                 covered_component_ids=list(sig_input),
                 signature_params=sig_input.params,
                 component_resolver=component_resolver_factory() if component_resolver_factory is not None else None,
+                capture_verification_state=True,
             )
             verifier.verify(signature=signature.value, message=sig_base.encode())
         except InvalidSignature:
@@ -629,9 +640,7 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
                 component_resolver_factory=component_resolver_factory,
             )
             if required:
-                covered = {
-                    _component_identity(node) for node in _parse_component_ids(tuple(verify_result.covered_components))
-                }
+                covered = cast(_VerifiedComponents, verify_result.covered_components)._state.identities
                 for component in required:
                     if _component_identity(component) not in covered:
                         raise InvalidSignature(f"Required component {component} was not covered by the signature")
@@ -641,13 +650,20 @@ class HTTPMessageVerifier(HTTPSignatureHandler):
         return verify_results
 
     def verify_body(self, message: Any, results: Sequence[VerifyResult], body: bytes) -> list[VerifyResult]:
-        """This method validates body digests after ``verify()`` has authenticated headers."""
+        """Validate body digests using the header snapshot from ``verify()``.
+
+        ``message`` is retained for call compatibility; pass results returned by
+        this verifier without rebuilding them.
+        """
         self.content_digest_class._check_body(body)
-        needs_digest = bool(body) or "content-digest" in get_header_fields(message.headers)
         verified = []
         for result in results:
-            digest_verified = self.content_digest_class.verify_components(result.covered_components, body)
-            if needs_digest and not digest_verified:
+            components = result.covered_components
+            if not isinstance(components, _VerifiedComponents):
+                raise HTTPMessageSignaturesException("verify_body requires results returned by verify()")
+            components._check_unchanged()
+            digest_verified = self.content_digest_class.verify_components(components, body)
+            if (bool(body) or components._state.content_digest_present) and not digest_verified:
                 raise InvalidSignature("The message body requires a signed Content-Digest")
             verified.append(result._replace(body=body) if digest_verified else result)
         return verified
